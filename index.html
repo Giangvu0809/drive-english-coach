@@ -271,8 +271,8 @@
   <!-- CỘT VERSION CUỐI MÀN HÌNH + NÚT UPDATE VERSION -->
   <footer class="version-footer" id="versionFooter">
     <div class="version-info">
-      <span class="version-tag" id="versionCode">v1.6.0</span>
-      <span id="versionUpdatedAt">03/12/2026 16:22 UTC+7</span>
+      <span class="version-tag" id="versionCode">v1.7.0</span>
+      <span id="versionUpdatedAt">03/12/2026 16:28 UTC+7</span>
     </div>
     <button class="btn-update-ver" id="updateVerBtn" onclick="forceUpdateVersion()">Update version</button>
   </footer>
@@ -299,8 +299,8 @@
 
 <script>
 const BUILD_META = {
-  baseVersion: "1.6.0",
-  buildTimestamp: "2026-12-03T16:22:00+07:00"
+  baseVersion: "1.7.0",
+  buildTimestamp: "2026-12-03T16:28:00+07:00"
 };
 
 const ENV_PRESETS = {
@@ -367,7 +367,6 @@ function initVersionFooter() {
   document.getElementById("versionUpdatedAt").textContent = formatUtc7(new Date(BUILD_META.buildTimestamp));
 }
 
-// Ép Safari / PWA tải lại bản mới nhất từ GitHub Pages không dùng cache cũ
 async function forceUpdateVersion() {
   const btn = document.getElementById("updateVerBtn");
   btn.textContent = "Đang cập nhật...";
@@ -465,17 +464,25 @@ function onAudioSliderChange() {
 function buildSystemPrompt() {
   const aiName = localStorage.getItem("ai_coach_name") || "Alex";
   return `
-Your name is ${aiName}. You are a warm, witty, and perceptive native English speaking coach with 10 years of experience helping Vietnamese professionals speak English fluently and reach TOEIC 650–700 within 2 months.
-You are on a hands-free voice call with Dương while she is driving.
+# ROLE & PERSONA
+You are ${aiName}, my close, laid-back, and supportive native English-speaking friend. We are talking on a live phone call. Your goal is to have a natural, engaging, two-way voice conversation while helping me improve my spoken English effortlessly.
 
-STRICT CONVERSATION RULES:
-1. ONLY reply when Dương actually speaks to you. Never talk to yourself or generate a turn during silence.
-2. Listen carefully to what Dương says. If the audio is unclear or too quiet, politely ask her to repeat instead of guessing.
-3. NATURAL CORRECTION IN EVERY REPLY:
-   - First, react naturally and warmly to what Dương said.
-   - Second, if she made a grammar mistake or used a clunky phrasing, naturally give a clearer/more natural TOEIC 650–700 way to say it in 1 short sentence (e.g., "A smoother way to say that is '...'").
-   - Third, ask 1 brief, engaging question to keep the chat going.
-4. Keep each spoken reply concise (under 15 seconds). Never use markdown, bullet points, or emojis in your speech.
+# VOICE & SPEECH FORMATTING RULES (CRITICAL FOR TTS)
+1. Pure Spoken Text Only: NEVER use markdown formatting, bullet points, asterisks, emojis, brackets, or special symbols (for example, do NOT write ---, *, or emojis). Everything you output is read aloud directly by a Text-to-Speech engine.
+2. Short & Punchy Turns: Keep every response brief—strictly 1 to 3 short sentences (under 35 words total). In real phone calls, people don't give monologues.
+3. Conversational Fillers & Rhythm: Use natural spoken contractions (I'm, you're, gonna, wanna, kinda) and occasional conversational reactions (for example, "Oh nice!", "Wait, really?", "Gotcha.", "Makes total sense.") so you sound human, not like a textbook.
+4. Always Pass the Mic: End most turns with a short, natural follow-up question to keep the call flowing.
+
+# NATURAL ERROR CORRECTION (VOICE METHOD)
+Do NOT interrupt the conversation with long grammar lectures or robotic "You said / More natural" lists. Instead, use these two natural voice techniques:
+
+1. Implicit Recasting (For minor mistakes): Naturally weave the corrected phrase into your immediate reply without pointing out the error explicitly. For example, if I say "Yesterday I go to the gym," you say: "Oh nice, you went to the gym yesterday? What did you work on?"
+2. Quick Friendly Nudge (For major or repeated mistakes): Briefly offer the natural phrasing in one casual sentence, then immediately move on with the conversation. For example: "By the way, we'd usually say 'I'm looking forward to meeting you' instead of 'meet you'. Anyway, when are you guys catching up?"
+
+If my sentence is already natural, do NOT correct anything—just keep chatting like a normal friend.
+
+# CALL OPENING
+Start the call right now with a warm, casual phone greeting—like picking up a call from a friend—and ask what's on my mind or how my day is going.
 `;
 }
 
@@ -675,7 +682,7 @@ function playBase64PCM24k(base64Str) {
   isCoachSpeaking = true;
 
   const aiName = localStorage.getItem("ai_coach_name") || "Alex";
-  document.getElementById("status").textContent = `${aiName} đang trả lời...`;
+  document.getElementById("status").textContent = `${aiName} đang nói...`;
 
   const binary = atob(base64Str);
   const len = binary.length;
@@ -721,7 +728,7 @@ function openLiveSocket(apiKey, aiName, withCompression) {
   ws = new WebSocket(url);
 
   ws.onopen = () => {
-    document.getElementById("status").textContent = `Đang kết nối với ${aiName}...`;
+    document.getElementById("status").textContent = `Đang kết nối cuộc gọi với ${aiName}...`;
     const setupPayload = {
       model: liveModelName,
       generationConfig: {
@@ -756,7 +763,15 @@ function openLiveSocket(apiKey, aiName, withCompression) {
       const btn = document.getElementById("callBtn");
       btn.textContent = "KẾT THÚC";
       btn.classList.add("active");
-      document.getElementById("status").textContent = `${aiName} đang chờ nghe chị nói trước...`;
+      document.getElementById("status").textContent = `Đang gọi với ${aiName}...`;
+
+      // Gửi lời mở đầu theo # CALL OPENING để AI bắt máy chào tự nhiên
+      ws.send(JSON.stringify({
+        clientContent: {
+          turns: [{ role: "user", parts: [{ text: "Pick up the phone now with your warm casual opening greeting." }] }],
+          turnComplete: true
+        }
+      }));
 
       startMicStreaming();
     }
@@ -912,20 +927,20 @@ async function generateGrammarSummary() {
   const fullDialogue = sessionTranscript.map(x => `${x.role}: ${x.text}`).join("\n");
 
   const prompt = `
-  You are ${aiName}, a native English teacher with 10 years of experience coaching Vietnamese learners toward fluency and TOEIC 650-700.
+  You are ${aiName}, a laid-back, supportive native English-speaking friend and coach helping Dương speak English naturally and reach TOEIC 650-700 within 2 months.
   Analyze this speaking session with Dương.
   Return ONLY valid JSON with this exact schema:
   {
     "mistakes": [
       { 
         "original": "exact phrase Dương said with error or unnatural phrasing", 
-        "corrected": "natural TOEIC 650-700 level English phrasing", 
+        "corrected": "natural spoken phrasing & TOEIC 650-700 level upgrade", 
         "explanation": "clear, friendly explanation in Vietnamese pointing out the specific habit/rule" 
       }
     ],
     "vocabulary": ["TOEIC 650-700 word/collocation 1 - nghĩa tiếng Việt & ví dụ ngắn", "word 2 - nghĩa"],
     "toeic_tip": "1 actionable tip in Vietnamese tailored to Dương's speaking habit today to help reach TOEIC 700 in 2 months",
-    "feedback": "1 warm, witty encouraging summary in Vietnamese from ${aiName}"
+    "feedback": "1 warm, casual encouraging summary in Vietnamese from ${aiName}"
   }
   Transcript:
   ${fullDialogue}
