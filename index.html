@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <link rel="manifest" href="./manifest.json">
   <title>Drive English Coach - TOEIC 700</title>
   <style>
@@ -41,7 +44,7 @@
     .coach-label span { color: var(--green); font-weight: 700; }
 
     #callBtn {
-      width: 160px; height: 160px; border-radius: 50%; border: none;
+      width: 156px; height: 156px; border-radius: 50%; border: none;
       font-size: 18px; font-weight: bold; color: white;
       background: var(--green); box-shadow: 0 0 35px rgba(16, 185, 129, 0.35);
       cursor: pointer; transition: 0.2s;
@@ -49,12 +52,12 @@
     #callBtn.active { background: var(--red); box-shadow: 0 0 35px rgba(239, 68, 68, 0.35); }
 
     /* Thanh đo mức âm thanh Mic */
-    .mic-meter-wrap { width: 100%; max-width: 420px; height: 8px; background: #27272a; border-radius: 99px; margin-top: 16px; overflow: hidden; }
+    .mic-meter-wrap { width: 100%; max-width: 440px; height: 8px; background: #27272a; border-radius: 99px; margin-top: 16px; overflow: hidden; }
     .mic-meter-bar { width: 0%; height: 100%; background: var(--green); transition: width 0.08s linear; }
 
     #status { margin-top: 10px; font-size: 14px; color: var(--muted); width: 100%; max-width: 540px; line-height: 1.45; }
 
-    /* Thanh công cụ điều chỉnh Mic & Âm thanh */
+    /* Thanh công cụ điều chỉnh Mic & Âm thanh theo môi trường */
     .audio-controls {
       margin-top: 14px;
       background: var(--card);
@@ -74,14 +77,28 @@
       font-weight: 600;
       color: #e4e4e7;
     }
-    .btn-reset-audio {
-      background: #27272a;
+    .env-modes {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .mode-btn {
+      background: #09090b;
+      border: 1px solid var(--border);
       color: var(--muted);
-      border: 1px solid #3f3f46;
-      border-radius: 6px;
-      padding: 4px 10px;
+      border-radius: 8px;
+      padding: 8px 10px;
       font-size: 12px;
+      font-weight: 600;
       cursor: pointer;
+      text-align: center;
+      transition: 0.15s;
+    }
+    .mode-btn.active {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: var(--green);
+      color: #34d399;
     }
     .slider-row {
       margin-bottom: 10px;
@@ -147,11 +164,26 @@
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 8px;
       font-size: 12px;
       color: var(--muted);
     }
+    .version-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
     .version-tag { color: #e4e4e7; font-weight: 600; }
+    .btn-update-ver {
+      background: rgba(59, 130, 246, 0.16);
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      color: #60a5fa;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
 
     /* Modal Settings */
     #keyModal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); align-items: center; justify-content: center; padding: 20px; z-index: 50; }
@@ -188,35 +220,42 @@
       </div>
       <div id="status">Đeo AirPods và bấm nút trước khi nổ máy</div>
 
-      <!-- THANH ĐIỀU CHỈNH ĐỘ NHẠY MIC, LỌC ỒN & ÂM LƯỢNG -->
+      <!-- THANH ĐIỀU CHỈNH ĐỘ NHẠY MIC, LỌC ỒN & ÂM LƯỢNG THEO MÔI TRƯỜNG -->
       <div class="audio-controls">
         <div class="audio-controls-header">
-          <span>Điều chỉnh Mic & Âm thanh</span>
-          <button class="btn-reset-audio" onclick="resetAudioSettings()">Mặc định</button>
+          <span>Môi trường & Độ nhạy Mic</span>
+          <span id="activeEnvLabel" style="font-size:12px; color:#34d399;">Trong xe (Đô thị)</span>
+        </div>
+
+        <div class="env-modes">
+          <button class="mode-btn" id="mode-quiet" onclick="selectEnvMode('quiet')">Phòng kín (Yên tĩnh)</button>
+          <button class="mode-btn active" id="mode-city" onclick="selectEnvMode('city')">Trong xe (Đô thị)</button>
+          <button class="mode-btn" id="mode-highway" onclick="selectEnvMode('highway')">Cao tốc / Ồn cao</button>
+          <button class="mode-btn" id="mode-custom" onclick="selectEnvMode('custom')">Tùy chỉnh (Customize)</button>
         </div>
 
         <div class="slider-row">
           <div class="slider-label">
             <span>Độ nhạy bắt tiếng Mic (Barge-in)</span>
-            <strong id="valSensitivity">50%</strong>
+            <strong id="valSensitivity">55%</strong>
           </div>
-          <input type="range" id="sliderSensitivity" min="10" max="100" step="5" value="50" oninput="onAudioSliderChange()">
+          <input type="range" id="sliderSensitivity" min="10" max="100" step="5" value="55" oninput="onAudioSliderChange()">
         </div>
 
         <div class="slider-row">
           <div class="slider-label">
             <span>Lọc tạp âm / tiếng ồn nền (Noise Gate)</span>
-            <strong id="valNoiseGate">15%</strong>
+            <strong id="valNoiseGate">20%</strong>
           </div>
-          <input type="range" id="sliderNoiseGate" min="0" max="80" step="5" value="15" oninput="onAudioSliderChange()">
+          <input type="range" id="sliderNoiseGate" min="0" max="80" step="5" value="20" oninput="onAudioSliderChange()">
         </div>
 
         <div class="slider-row">
           <div class="slider-label">
             <span>Âm lượng giọng AI trả lời</span>
-            <strong id="valVolume">100%</strong>
+            <strong id="valVolume">105%</strong>
           </div>
-          <input type="range" id="sliderVolume" min="20" max="150" step="5" value="100" oninput="onAudioSliderChange()">
+          <input type="range" id="sliderVolume" min="20" max="150" step="5" value="105" oninput="onAudioSliderChange()">
         </div>
       </div>
 
@@ -229,10 +268,13 @@
     </div>
   </div>
 
-  <!-- CỘT VERSION CUỐI MÀN HÌNH (TỰ ĐỘNG TĂNG THEO BẢN CẬP NHẬT + UTC+7) -->
+  <!-- CỘT VERSION CUỐI MÀN HÌNH + NÚT UPDATE VERSION -->
   <footer class="version-footer" id="versionFooter">
-    <span class="version-tag" id="versionCode">v1.5.0</span>
-    <span id="versionUpdatedAt">03/12/2026 16:15 UTC+7</span>
+    <div class="version-info">
+      <span class="version-tag" id="versionCode">v1.6.0</span>
+      <span id="versionUpdatedAt">03/12/2026 16:22 UTC+7</span>
+    </div>
+    <button class="btn-update-ver" id="updateVerBtn" onclick="forceUpdateVersion()">Update version</button>
   </footer>
 
   <!-- MODAL CÀI ĐẶT API KEY & TÊN AI -->
@@ -257,17 +299,39 @@
 
 <script>
 const BUILD_META = {
-  baseVersion: "1.5.0",
-  buildTimestamp: "2026-12-03T16:15:00+07:00"
+  baseVersion: "1.6.0",
+  buildTimestamp: "2026-12-03T16:22:00+07:00"
 };
 
-const DEFAULT_AUDIO_CFG = {
-  sensitivity: 50, // 10..100 -> độ nhạy nhận diện tiếng nói/ngắt lời
-  noiseGate: 15,   // 0..80   -> ngưỡng cắt mẫu tạp âm nhỏ
-  volume: 100      // 20..150 -> âm lượng đầu ra AI
+const ENV_PRESETS = {
+  quiet: {
+    label: "Phòng kín (Yên tĩnh)",
+    sensitivity: 80,
+    noiseGate: 5,
+    volume: 85
+  },
+  city: {
+    label: "Trong xe (Đô thị)",
+    sensitivity: 55,
+    noiseGate: 20,
+    volume: 105
+  },
+  highway: {
+    label: "Cao tốc / Ồn cao",
+    sensitivity: 30,
+    noiseGate: 40,
+    volume: 125
+  },
+  custom: {
+    label: "Tùy chỉnh (Customize)",
+    sensitivity: 60,
+    noiseGate: 15,
+    volume: 100
+  }
 };
 
-let audioCfg = { ...DEFAULT_AUDIO_CFG };
+let activeEnvMode = "city";
+let audioCfg = { ...ENV_PRESETS.city };
 let outputGainNode = null;
 
 function formatUtc7(dateObj) {
@@ -303,21 +367,69 @@ function initVersionFooter() {
   document.getElementById("versionUpdatedAt").textContent = formatUtc7(new Date(BUILD_META.buildTimestamp));
 }
 
+// Ép Safari / PWA tải lại bản mới nhất từ GitHub Pages không dùng cache cũ
+async function forceUpdateVersion() {
+  const btn = document.getElementById("updateVerBtn");
+  btn.textContent = "Đang cập nhật...";
+  btn.disabled = true;
+
+  try {
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  } catch (e) {}
+
+  const baseUrl = window.location.origin + window.location.pathname;
+  window.location.replace(`${baseUrl}?v=${Date.now()}`);
+}
+
 function loadAudioSettings() {
   try {
-    const saved = JSON.parse(localStorage.getItem("drive_coach_audio_cfg") || "{}");
-    audioCfg = {
-      sensitivity: Number.isFinite(saved.sensitivity) ? saved.sensitivity : DEFAULT_AUDIO_CFG.sensitivity,
-      noiseGate: Number.isFinite(saved.noiseGate) ? saved.noiseGate : DEFAULT_AUDIO_CFG.noiseGate,
-      volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULT_AUDIO_CFG.volume
-    };
+    const savedMode = localStorage.getItem("drive_coach_env_mode");
+    const savedCustom = JSON.parse(localStorage.getItem("drive_coach_custom_cfg") || "null");
+
+    if (savedCustom) {
+      ENV_PRESETS.custom = {
+        label: "Tùy chỉnh (Customize)",
+        sensitivity: Number.isFinite(savedCustom.sensitivity) ? savedCustom.sensitivity : 60,
+        noiseGate: Number.isFinite(savedCustom.noiseGate) ? savedCustom.noiseGate : 15,
+        volume: Number.isFinite(savedCustom.volume) ? savedCustom.volume : 100
+      };
+    }
+
+    if (savedMode && ENV_PRESETS[savedMode]) {
+      activeEnvMode = savedMode;
+    } else {
+      activeEnvMode = "city";
+    }
+    audioCfg = { ...ENV_PRESETS[activeEnvMode] };
   } catch (e) {
-    audioCfg = { ...DEFAULT_AUDIO_CFG };
+    activeEnvMode = "city";
+    audioCfg = { ...ENV_PRESETS.city };
   }
   syncAudioSlidersToUi();
 }
 
+function selectEnvMode(mode) {
+  if (!ENV_PRESETS[mode]) return;
+  activeEnvMode = mode;
+  audioCfg = { ...ENV_PRESETS[mode] };
+  localStorage.setItem("drive_coach_env_mode", mode);
+  syncAudioSlidersToUi();
+}
+
 function syncAudioSlidersToUi() {
+  ["quiet", "city", "highway", "custom"].forEach(m => {
+    const el = document.getElementById(`mode-${m}`);
+    if (el) el.classList.toggle("active", m === activeEnvMode);
+  });
+
+  document.getElementById("activeEnvLabel").textContent = ENV_PRESETS[activeEnvMode].label;
   document.getElementById("sliderSensitivity").value = audioCfg.sensitivity;
   document.getElementById("sliderNoiseGate").value = audioCfg.noiseGate;
   document.getElementById("sliderVolume").value = audioCfg.volume;
@@ -332,16 +444,21 @@ function syncAudioSlidersToUi() {
 }
 
 function onAudioSliderChange() {
-  audioCfg.sensitivity = parseInt(document.getElementById("sliderSensitivity").value, 10);
-  audioCfg.noiseGate = parseInt(document.getElementById("sliderNoiseGate").value, 10);
-  audioCfg.volume = parseInt(document.getElementById("sliderVolume").value, 10);
-  localStorage.setItem("drive_coach_audio_cfg", JSON.stringify(audioCfg));
-  syncAudioSlidersToUi();
-}
+  const sensitivity = parseInt(document.getElementById("sliderSensitivity").value, 10);
+  const noiseGate = parseInt(document.getElementById("sliderNoiseGate").value, 10);
+  const volume = parseInt(document.getElementById("sliderVolume").value, 10);
 
-function resetAudioSettings() {
-  audioCfg = { ...DEFAULT_AUDIO_CFG };
-  localStorage.setItem("drive_coach_audio_cfg", JSON.stringify(audioCfg));
+  activeEnvMode = "custom";
+  ENV_PRESETS.custom = {
+    label: "Tùy chỉnh (Customize)",
+    sensitivity,
+    noiseGate,
+    volume
+  };
+  audioCfg = { ...ENV_PRESETS.custom };
+
+  localStorage.setItem("drive_coach_env_mode", "custom");
+  localStorage.setItem("drive_coach_custom_cfg", JSON.stringify(ENV_PRESETS.custom));
   syncAudioSlidersToUi();
 }
 
@@ -744,7 +861,6 @@ function startMicStreaming() {
     const rms = Math.sqrt(sum / rawInput.length);
     document.getElementById("micMeter").style.width = Math.min(100, Math.round(rms * 420)) + "%";
 
-    // Độ nhạy 10% -> ngưỡng cao (0.16), độ nhạy 100% -> ngưỡng thấp/nhạy hơn (0.02)
     const sensRatio = (100 - audioCfg.sensitivity) / 90;
     const bargeInThreshold = 0.02 + sensRatio * 0.14;
 
@@ -752,7 +868,6 @@ function startMicStreaming() {
       stopAllAudio();
     }
 
-    // Lọc tiếng ồn nền theo thanh Noise Gate (0% -> 0, 80% -> 0.04)
     const gateThreshold = (audioCfg.noiseGate / 80) * 0.04;
     const processedInput = new Float32Array(rawInput.length);
     for (let i = 0; i < rawInput.length; i++) {
