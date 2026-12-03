@@ -1,0 +1,15 @@
+{
+  "name": "Drive English Coach",
+  "short_name": "DriveEnglish",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3059/3059502.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
