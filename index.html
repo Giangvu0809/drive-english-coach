@@ -124,7 +124,6 @@
   </div>
 
 <script>
-// Tạo System Prompt động theo tên AI chị đặt
 function buildSystemPrompt() {
   const aiName = localStorage.getItem("ai_coach_name") || "Alex";
   return `
@@ -152,6 +151,7 @@ let mediaStream = null;
 let wakeLock = null;
 let isCalling = false;
 let isSetupComplete = false;
+let useCompression = true;
 let nextPlayTime = 0;
 let activeSources = [];
 let sessionTranscript = [];
@@ -173,7 +173,7 @@ function updateUiFromStorage() {
   document.getElementById("displayAiName").textContent = aiName;
 
   const key = localStorage.getItem("gemini_api_key");
-  const status = localStorage.getItem("gemini_key_status"); // 'valid' | 'invalid' | null
+  const status = localStorage.getItem("gemini_key_status");
   const btn = document.getElementById("apiKeyBtn");
 
   btn.classList.remove("valid", "invalid");
@@ -201,13 +201,11 @@ function closeKeyModal() {
   document.getElementById("keyModal").style.display = "none";
 }
 
-// Kiểm tra API Key thực tế qua Google API & cập nhật màu nút
 async function verifyApiKeySilently(apiKey) {
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
     if (res.ok) {
       const data = await res.json();
-      // Tự động tìm model hỗ trợ Live Audio (bidiGenerateContent) mới nhất trong tài khoản
       const liveModel = (data.models || []).find(m =>
         m.supportedGenerationMethods && m.supportedGenerationMethods.includes("bidiGenerateContent")
       );
@@ -280,7 +278,6 @@ async function requestWakeLock() {
   } catch (e) {}
 }
 
-// Bộ chuyển đổi tần số âm thanh (Resampler): Nén chuẩn từ 48kHz của iPhone về 16kHz cho Gemini
 function downsampleBuffer(buffer, inputSampleRate, targetSampleRate) {
   if (inputSampleRate === targetSampleRate) return buffer;
   const ratio = inputSampleRate / targetSampleRate;
@@ -347,6 +344,98 @@ function stopAllAudio() {
   nextPlayTime = 0;
 }
 
+function openLiveSocket(apiKey, aiName, withCompression) {
+  const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${apiKey}`;
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    document.getElementById("status").textContent = `Đang đánh thức ${aiName}...`;
+    const setupPayload = {
+      model: liveModelName,
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
+      },
+      systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {}
+    };
+
+    if (withCompression) {
+      setupPayload.contextWindowCompression = {
+        slidingWindow: {}
+      };
+    }
+
+    ws.send(JSON.stringify({ setup: setupPayload }));
+  };
+
+  ws.onmessage = async (event) => {
+    const raw = event.data instanceof Blob ? await event.data.text() : event.data;
+    const msg = JSON.parse(raw);
+
+    if (msg.setupComplete && !isSetupComplete) {
+      isSetupComplete = true;
+      isCalling = true;
+      const btn = document.getElementById("callBtn");
+      btn.textContent = "KẾT THÚC";
+      btn.classList.add("active");
+      document.getElementById("status").textContent = `${aiName} đang nghe! Hãy nói "Hello ${aiName}!"`;
+
+      ws.send(JSON.stringify({
+        clientContent: {
+          turns: [{ role: "user", parts: [{ text: "Hi! I just got in my car, say a short warm greeting to start our English practice." }] }],
+          turnComplete: true
+        }
+      }));
+
+      startMicStreaming();
+    }
+
+    if (msg.serverContent) {
+      if (msg.serverContent.interrupted) stopAllAudio();
+
+      if (msg.serverContent.modelTurn?.parts) {
+        for (const part of msg.serverContent.modelTurn.parts) {
+          if (part.inlineData?.data) playBase64PCM24k(part.inlineData.data);
+        }
+      }
+      if (msg.serverContent.inputTranscription?.text) {
+        const txt = msg.serverContent.inputTranscription.text;
+        sessionTranscript.push({ role: "Dương", text: txt });
+        document.getElementById("liveCaption").textContent = "Chị Dương: " + txt;
+      }
+      if (msg.serverContent.outputTranscription?.text) {
+        const txt = msg.serverContent.outputTranscription.text;
+        sessionTranscript.push({ role: aiName, text: txt });
+        document.getElementById("liveCaption").textContent = `${aiName}: ` + txt;
+      }
+    }
+  };
+
+  ws.onerror = () => {
+    if (!isSetupComplete && withCompression) {
+      useCompression = false;
+      openLiveSocket(apiKey, aiName, false);
+      return;
+    }
+    document.getElementById("status").textContent = "Lỗi kết nối WebSocket. Kiểm tra lại API Key.";
+    endCall(false);
+  };
+
+  ws.onclose = (ev) => {
+    if (!isSetupComplete && withCompression) {
+      useCompression = false;
+      openLiveSocket(apiKey, aiName, false);
+      return;
+    }
+    if (isCalling) {
+      document.getElementById("status").textContent = `Ngắt kết nối (${ev.reason || "Hết phiên hoặc quá hạn mức Free"}).`;
+      endCall(true);
+    }
+  };
+}
+
 async function startCall() {
   const apiKey = localStorage.getItem("gemini_api_key");
   if (!apiKey) return openKeyModal();
@@ -354,11 +443,11 @@ async function startCall() {
   const aiName = localStorage.getItem("ai_coach_name") || "Alex";
   sessionTranscript = [];
   isSetupComplete = false;
+  useCompression = true;
   document.getElementById("status").textContent = "Đang xin quyền Micro & mở Audio...";
 
   try {
     await requestWakeLock();
-    // Mở AudioContext ngay trong sự kiện click để mở khóa loa Safari iOS
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") await audioCtx.resume();
 
@@ -366,84 +455,8 @@ async function startCall() {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
     });
 
-    // Đảm bảo dò đúng model Live API trước khi kết nối
     await verifyApiKeySilently(apiKey);
-
-    const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${apiKey}`;
-    ws = new WebSocket(url);
-
-    ws.onopen = () => {
-      document.getElementById("status").textContent = `Đang đánh thức ${aiName}...`;
-      ws.send(JSON.stringify({
-        setup: {
-          model: liveModelName,
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Aoede" } } }
-          },
-          systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
-          inputAudioTranscription: {},
-          outputAudioTranscription: {}
-        }
-      }));
-    };
-
-    ws.onmessage = async (event) => {
-      const raw = event.data instanceof Blob ? await event.data.text() : event.data;
-      const msg = JSON.parse(raw);
-
-      // Khi Google xác nhận phiên thoại sẵn sàng -> Bắt đầu truyền giọng nói từ Mic
-      if (msg.setupComplete && !isSetupComplete) {
-        isSetupComplete = true;
-        isCalling = true;
-        const btn = document.getElementById("callBtn");
-        btn.textContent = "KẾT THÚC";
-        btn.classList.add("active");
-        document.getElementById("status").textContent = `${aiName} đang nghe! Hãy nói "Hello ${aiName}!"`;
-
-        // Gửi tín hiệu chào mở đầu để AI chủ động bắt chuyện ngay
-        ws.send(JSON.stringify({
-          clientContent: {
-            turns: [{ role: "user", parts: [{ text: "Hi! I just got in my car, say a short warm greeting to start our English practice." }] }],
-            turnComplete: true
-          }
-        }));
-
-        startMicStreaming();
-      }
-
-      if (msg.serverContent) {
-        if (msg.serverContent.interrupted) stopAllAudio();
-
-        if (msg.serverContent.modelTurn?.parts) {
-          for (const part of msg.serverContent.modelTurn.parts) {
-            if (part.inlineData?.data) playBase64PCM24k(part.inlineData.data);
-          }
-        }
-        if (msg.serverContent.inputTranscription?.text) {
-          const txt = msg.serverContent.inputTranscription.text;
-          sessionTranscript.push({ role: "Dương", text: txt });
-          document.getElementById("liveCaption").textContent = "Chị Dương: " + txt;
-        }
-        if (msg.serverContent.outputTranscription?.text) {
-          const txt = msg.serverContent.outputTranscription.text;
-          sessionTranscript.push({ role: aiName, text: txt });
-          document.getElementById("liveCaption").textContent = `${aiName}: ` + txt;
-        }
-      }
-    };
-
-    ws.onerror = () => {
-      document.getElementById("status").textContent = "Lỗi kết nối WebSocket. Kiểm tra lại API Key.";
-      endCall(false);
-    };
-
-    ws.onclose = (ev) => {
-      if (isCalling) {
-        document.getElementById("status").textContent = `Ngắt kết nối (${ev.reason || "Hết phiên hoặc quá hạn mức Free"}).`;
-        endCall(true);
-      }
-    };
+    openLiveSocket(apiKey, aiName, true);
   } catch (err) {
     document.getElementById("status").textContent = "Không bật được Micro: " + err.message;
     endCall(false);
@@ -453,7 +466,6 @@ async function startCall() {
 function startMicStreaming() {
   const source = audioCtx.createMediaStreamSource(mediaStream);
   const processor = audioCtx.createScriptProcessor(4096, 1, 1);
-  // Tạo node âm lượng bằng 0 để tránh tiếng vọng nhưng giữ processor hoạt động trên Safari
   const silentGain = audioCtx.createGain();
   silentGain.gain.value = 0;
 
@@ -461,19 +473,17 @@ function startMicStreaming() {
   processor.connect(silentGain);
   silentGain.connect(audioCtx.destination);
 
-  const actualSampleRate = audioCtx.sampleRate; // Trên iPhone thường là 48000Hz
+  const actualSampleRate = audioCtx.sampleRate;
 
   processor.onaudioprocess = (e) => {
     if (!isCalling || !ws || ws.readyState !== WebSocket.OPEN) return;
     const rawInput = e.inputBuffer.getChannelData(0);
 
-    // Hiển thị thanh mức âm lượng để chị biết mic AirPods đang thu tốt
     let sum = 0;
     for (let i = 0; i < rawInput.length; i++) sum += rawInput[i] * rawInput[i];
     const rms = Math.sqrt(sum / rawInput.length);
     document.getElementById("micMeter").style.width = Math.min(100, Math.round(rms * 400)) + "%";
 
-    // Nén chuẩn từ 48kHz về 16kHz trước khi gửi
     const downsampled = downsampleBuffer(rawInput, actualSampleRate, 16000);
     const b64Audio = floatTo16BitPCMBase64(downsampled);
 
