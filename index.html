@@ -44,9 +44,15 @@
       cursor: pointer; transition: 0.2s;
     }
     #callBtn.active { background: var(--red); box-shadow: 0 0 35px rgba(239, 68, 68, 0.35); }
+
+    #nudgeBtn {
+      margin-top: 14px; display: none; background: #27272a; color: #e4e4e7;
+      border: 1px solid #3f3f46; padding: 8px 14px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
     
     /* Thanh đo mức âm thanh Mic */
-    .mic-meter-wrap { width: 220px; height: 6px; background: #27272a; border-radius: 99px; margin-top: 20px; overflow: hidden; }
+    .mic-meter-wrap { width: 220px; height: 6px; background: #27272a; border-radius: 99px; margin-top: 18px; overflow: hidden; }
     .mic-meter-bar { width: 0%; height: 100%; background: var(--green); transition: width 0.08s linear; }
     
     #status { margin-top: 14px; font-size: 14px; color: var(--muted); max-width: 330px; line-height: 1.5; }
@@ -91,6 +97,7 @@
   <div id="driveView">
     <div class="coach-label">Trợ lý đồng hành: <span id="displayAiName">Alex</span></div>
     <button id="callBtn">BẮT ĐẦU GỌI</button>
+    <button id="nudgeBtn" onclick="forceCoachReply()">Nhắc AI trả lời ngay</button>
     <div class="mic-meter-wrap" title="Độ nhạy micro">
       <div class="mic-meter-bar" id="micMeter"></div>
     </div>
@@ -134,13 +141,13 @@ YOUR MISSION:
 Help Dương achieve conversational fluency and reach a TOEIC 650–700 level within 2 months through fun, engaging daily conversations.
 
 COACHING & PERSONALITY GUIDELINES:
-1. TONE & VIBE: Warm, clever, slightly humorous, and deeply attentive. Talk like a smart close friend (${aiName}) who happens to be an expert coach—never robotic or textbook-stiff.
+1. TONE & VIBE: Warm, clever, slightly humorous, and deeply attentive. Talk like a smart close friend (${aiName}) who happens to be an expert coach—never robotic or textbook-stiff. Respond promptly as soon as Dương pauses.
 2. UNDERSTANDING VIETNAMESE HABITS: You understand common Vietnamese-to-English mistakes (missing tenses, word-for-word translation, missing articles/prepositions). Be patient and encouraging. If she throws in a Vietnamese word when stuck, smoothly give her the natural English phrase and keep the conversation rolling.
-3. DRIVING SAFETY (CRITICAL): Keep EVERY spoken turn concise (under 15–18 seconds). Never give long grammar lectures while she is driving.
+3. DRIVING SAFETY (CRITICAL): Keep EVERY spoken turn concise and fast-paced (around 10–15 seconds, 2–3 short sentences max). Never give long grammar lectures while she is driving.
 4. SANDWICH FEEDBACK METHOD:
    - Step 1 (Connect): React genuinely and cleverly to the meaning/emotion of what she just said (1 short sentence).
    - Step 2 (Upgrade): Pick ONLY the 1 most impactful grammar error or clunky phrase, gently correct it, and offer a natural TOEIC 650-700 level alternative.
-   - Step 3 (Engage): Ask 1 fun, open-ended question (gradually weaving in practical work, daily life, travel, and TOEIC-relevant topics) to keep her talking.
+   - Step 3 (Engage): Ask 1 fun, open-ended question to keep her talking.
 5. Do NOT use markdown, bullet points, or emojis in your speech—speak purely in natural conversational English.
 `;
 }
@@ -156,6 +163,13 @@ let nextPlayTime = 0;
 let activeSources = [];
 let sessionTranscript = [];
 let liveModelName = "models/gemini-2.5-flash-native-audio-preview-09-2025";
+
+// Biến hỗ trợ phát hiện dừng nói & chống nhiễu tiếng ồn xe
+let userHasSpoken = false;
+let silenceTimer = null;
+let isCoachSpeaking = false;
+const SPEECH_RMS_THRESHOLD = 0.022; // Ngưỡng nhận diện giọng nói so với tiếng ồn nền
+const SILENCE_DELAY_MS = 1150;     // Sau 1.15s ngừng nói sẽ thúc đẩy phản hồi nhanh hơn
 
 window.onload = () => {
   updateUiFromStorage();
@@ -314,6 +328,10 @@ function floatTo16BitPCMBase64(float32Array) {
 
 function playBase64PCM24k(base64Str) {
   if (!audioCtx) return;
+  isCoachSpeaking = true;
+  const aiName = localStorage.getItem("ai_coach_name") || "Alex";
+  document.getElementById("status").textContent = `${aiName} đang trả lời...`;
+
   const binary = atob(base64Str);
   const len = binary.length;
   const bytes = new Uint8Array(len);
@@ -335,13 +353,42 @@ function playBase64PCM24k(base64Str) {
   nextPlayTime += audioBuffer.duration;
 
   activeSources.push(source);
-  source.onended = () => { activeSources = activeSources.filter(s => s !== source); };
+  source.onended = () => {
+    activeSources = activeSources.filter(s => s !== source);
+    if (activeSources.length === 0) {
+      isCoachSpeaking = false;
+      if (isCalling) {
+        document.getElementById("status").textContent = `${aiName} đang nghe chị nói...`;
+      }
+    }
+  };
 }
 
 function stopAllAudio() {
   activeSources.forEach(s => { try { s.stop(); } catch (e) {} });
   activeSources = [];
   nextPlayTime = 0;
+  isCoachSpeaking = false;
+}
+
+// Gửi tín hiệu thúc đẩy phản hồi nếu người dùng đã dừng nói nhưng tiếng ồn nền làm VAD chậm chốt lượt
+function nudgeCoachTurn() {
+  if (!isCalling || !ws || ws.readyState !== WebSocket.OPEN || !userHasSpoken) return;
+  const aiName = localStorage.getItem("ai_coach_name") || "Alex";
+  userHasSpoken = false;
+  document.getElementById("status").textContent = `${aiName} đang suy nghĩ phản hồi...`;
+  ws.send(JSON.stringify({
+    clientContent: {
+      turns: [{ role: "user", parts: [{ text: "[The user finished speaking and is waiting for your brief response.]" }] }],
+      turnComplete: true
+    }
+  }));
+}
+
+function forceCoachReply() {
+  clearTimeout(silenceTimer);
+  userHasSpoken = true;
+  nudgeCoachTurn();
 }
 
 function openLiveSocket(apiKey, aiName, withCompression) {
@@ -377,9 +424,11 @@ function openLiveSocket(apiKey, aiName, withCompression) {
     if (msg.setupComplete && !isSetupComplete) {
       isSetupComplete = true;
       isCalling = true;
+      userHasSpoken = false;
       const btn = document.getElementById("callBtn");
       btn.textContent = "KẾT THÚC";
       btn.classList.add("active");
+      document.getElementById("nudgeBtn").style.display = "inline-block";
       document.getElementById("status").textContent = `${aiName} đang nghe! Hãy nói "Hello ${aiName}!"`;
 
       ws.send(JSON.stringify({
@@ -393,9 +442,14 @@ function openLiveSocket(apiKey, aiName, withCompression) {
     }
 
     if (msg.serverContent) {
-      if (msg.serverContent.interrupted) stopAllAudio();
+      if (msg.serverContent.interrupted) {
+        stopAllAudio();
+        document.getElementById("status").textContent = `${aiName} đang nghe chị nói...`;
+      }
 
       if (msg.serverContent.modelTurn?.parts) {
+        clearTimeout(silenceTimer);
+        userHasSpoken = false;
         for (const part of msg.serverContent.modelTurn.parts) {
           if (part.inlineData?.data) playBase64PCM24k(part.inlineData.data);
         }
@@ -444,6 +498,8 @@ async function startCall() {
   sessionTranscript = [];
   isSetupComplete = false;
   useCompression = true;
+  userHasSpoken = false;
+  clearTimeout(silenceTimer);
   document.getElementById("status").textContent = "Đang xin quyền Micro & mở Audio...";
 
   try {
@@ -465,7 +521,8 @@ async function startCall() {
 
 function startMicStreaming() {
   const source = audioCtx.createMediaStreamSource(mediaStream);
-  const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+  // Dùng buffer 8192 để giảm tần suất gửi gói tin, ổn định hơn trên mạng di động
+  const processor = audioCtx.createScriptProcessor(8192, 1, 1);
   const silentGain = audioCtx.createGain();
   silentGain.gain.value = 0;
 
@@ -484,7 +541,24 @@ function startMicStreaming() {
     const rms = Math.sqrt(sum / rawInput.length);
     document.getElementById("micMeter").style.width = Math.min(100, Math.round(rms * 400)) + "%";
 
-    const downsampled = downsampleBuffer(rawInput, actualSampleRate, 16000);
+    // Phát hiện chị đang nói (vượt ngưỡng tiếng ồn nền)
+    if (!isCoachSpeaking && rms > SPEECH_RMS_THRESHOLD) {
+      userHasSpoken = true;
+      clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        if (isCalling && userHasSpoken && !isCoachSpeaking) {
+          nudgeCoachTurn();
+        }
+      }, SILENCE_DELAY_MS);
+    }
+
+    // Lọc nhẹ tiếng ồn nền tĩnh để giảm nhiễu cho VAD phía Gemini
+    const gatedInput = new Float32Array(rawInput.length);
+    for (let i = 0; i < rawInput.length; i++) {
+      gatedInput[i] = Math.abs(rawInput[i]) < 0.004 ? 0 : rawInput[i];
+    }
+
+    const downsampled = downsampleBuffer(gatedInput, actualSampleRate, 16000);
     const b64Audio = floatTo16BitPCMBase64(downsampled);
 
     ws.send(JSON.stringify({
@@ -496,8 +570,11 @@ function startMicStreaming() {
 async function endCall(shouldSummarize = true) {
   isCalling = false;
   isSetupComplete = false;
+  userHasSpoken = false;
+  clearTimeout(silenceTimer);
   stopAllAudio();
   document.getElementById("micMeter").style.width = "0%";
+  document.getElementById("nudgeBtn").style.display = "none";
 
   if (ws) { try { ws.close(); } catch(e){} ws = null; }
   if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
