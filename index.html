@@ -36,29 +36,76 @@
     .main-content { flex: 1; width: 100%; }
 
     /* Drive View */
-    #driveView { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 8px; text-align: center; width: 100%; }
+    #driveView { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6px; text-align: center; width: 100%; }
     .coach-label { font-size: 15px; color: #e4e4e7; margin-bottom: 14px; font-weight: 500; }
     .coach-label span { color: var(--green); font-weight: 700; }
 
     #callBtn {
-      width: 168px; height: 168px; border-radius: 50%; border: none;
+      width: 160px; height: 160px; border-radius: 50%; border: none;
       font-size: 18px; font-weight: bold; color: white;
       background: var(--green); box-shadow: 0 0 35px rgba(16, 185, 129, 0.35);
       cursor: pointer; transition: 0.2s;
     }
     #callBtn.active { background: var(--red); box-shadow: 0 0 35px rgba(239, 68, 68, 0.35); }
 
-    #nudgeBtn {
-      margin-top: 12px; display: none; background: #27272a; color: #e4e4e7;
-      border: 1px solid #3f3f46; padding: 8px 14px; border-radius: 999px;
-      font-size: 13px; font-weight: 600; cursor: pointer;
-    }
-
     /* Thanh đo mức âm thanh Mic */
-    .mic-meter-wrap { width: 100%; max-width: 360px; height: 6px; background: #27272a; border-radius: 99px; margin-top: 16px; overflow: hidden; }
+    .mic-meter-wrap { width: 100%; max-width: 420px; height: 8px; background: #27272a; border-radius: 99px; margin-top: 16px; overflow: hidden; }
     .mic-meter-bar { width: 0%; height: 100%; background: var(--green); transition: width 0.08s linear; }
 
     #status { margin-top: 10px; font-size: 14px; color: var(--muted); width: 100%; max-width: 540px; line-height: 1.45; }
+
+    /* Thanh công cụ điều chỉnh Mic & Âm thanh */
+    .audio-controls {
+      margin-top: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      width: 100%;
+      max-width: 100%;
+      text-align: left;
+    }
+    .audio-controls-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #e4e4e7;
+    }
+    .btn-reset-audio {
+      background: #27272a;
+      color: var(--muted);
+      border: 1px solid #3f3f46;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .slider-row {
+      margin-bottom: 10px;
+    }
+    .slider-row:last-child {
+      margin-bottom: 0;
+    }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .slider-label strong {
+      color: #fafafa;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--green);
+      height: 6px;
+      cursor: pointer;
+    }
 
     /* Khung nội dung / phụ đề rộng hơn */
     .live-caption {
@@ -71,8 +118,8 @@
       max-width: 100%;
       font-size: 15px;
       color: #e4e4e7;
-      min-height: 125px;
-      max-height: 240px;
+      min-height: 130px;
+      max-height: 250px;
       overflow-y: auto;
       text-align: left;
       line-height: 1.55;
@@ -136,11 +183,43 @@
     <div id="driveView">
       <div class="coach-label">Trợ lý đồng hành: <span id="displayAiName">Alex</span></div>
       <button id="callBtn">BẮT ĐẦU GỌI</button>
-      <button id="nudgeBtn" onclick="forceCoachReply()">Tôi nói xong rồi - Trả lời nhé</button>
-      <div class="mic-meter-wrap" title="Độ nhạy micro">
+      <div class="mic-meter-wrap" title="Độ lớn tín hiệu từ Mic">
         <div class="mic-meter-bar" id="micMeter"></div>
       </div>
       <div id="status">Đeo AirPods và bấm nút trước khi nổ máy</div>
+
+      <!-- THANH ĐIỀU CHỈNH ĐỘ NHẠY MIC, LỌC ỒN & ÂM LƯỢNG -->
+      <div class="audio-controls">
+        <div class="audio-controls-header">
+          <span>Điều chỉnh Mic & Âm thanh</span>
+          <button class="btn-reset-audio" onclick="resetAudioSettings()">Mặc định</button>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Độ nhạy bắt tiếng Mic (Barge-in)</span>
+            <strong id="valSensitivity">50%</strong>
+          </div>
+          <input type="range" id="sliderSensitivity" min="10" max="100" step="5" value="50" oninput="onAudioSliderChange()">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Lọc tạp âm / tiếng ồn nền (Noise Gate)</span>
+            <strong id="valNoiseGate">15%</strong>
+          </div>
+          <input type="range" id="sliderNoiseGate" min="0" max="80" step="5" value="15" oninput="onAudioSliderChange()">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label">
+            <span>Âm lượng giọng AI trả lời</span>
+            <strong id="valVolume">100%</strong>
+          </div>
+          <input type="range" id="sliderVolume" min="20" max="150" step="5" value="100" oninput="onAudioSliderChange()">
+        </div>
+      </div>
+
       <div class="live-caption" id="liveCaption">Nội dung cuộc trò chuyện và chỉnh câu trực tiếp sẽ hiển thị rộng tại đây...</div>
     </div>
 
@@ -152,8 +231,8 @@
 
   <!-- CỘT VERSION CUỐI MÀN HÌNH (TỰ ĐỘNG TĂNG THEO BẢN CẬP NHẬT + UTC+7) -->
   <footer class="version-footer" id="versionFooter">
-    <span class="version-tag" id="versionCode">v1.3.0</span>
-    <span id="versionUpdatedAt">03/12/2026 15:55 UTC+7</span>
+    <span class="version-tag" id="versionCode">v1.5.0</span>
+    <span id="versionUpdatedAt">03/12/2026 16:15 UTC+7</span>
   </footer>
 
   <!-- MODAL CÀI ĐẶT API KEY & TÊN AI -->
@@ -177,11 +256,19 @@
   </div>
 
 <script>
-// Metadata phiên bản hiện tại (tăng tự động mỗi khi bản cập nhật có build timestamp mới)
 const BUILD_META = {
-  baseVersion: "1.3.0",
-  buildTimestamp: "2026-12-03T15:55:00+07:00"
+  baseVersion: "1.5.0",
+  buildTimestamp: "2026-12-03T16:15:00+07:00"
 };
+
+const DEFAULT_AUDIO_CFG = {
+  sensitivity: 50, // 10..100 -> độ nhạy nhận diện tiếng nói/ngắt lời
+  noiseGate: 15,   // 0..80   -> ngưỡng cắt mẫu tạp âm nhỏ
+  volume: 100      // 20..150 -> âm lượng đầu ra AI
+};
+
+let audioCfg = { ...DEFAULT_AUDIO_CFG };
+let outputGainNode = null;
 
 function formatUtc7(dateObj) {
   const parts = new Intl.DateTimeFormat("vi-VN", {
@@ -216,20 +303,62 @@ function initVersionFooter() {
   document.getElementById("versionUpdatedAt").textContent = formatUtc7(new Date(BUILD_META.buildTimestamp));
 }
 
+function loadAudioSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("drive_coach_audio_cfg") || "{}");
+    audioCfg = {
+      sensitivity: Number.isFinite(saved.sensitivity) ? saved.sensitivity : DEFAULT_AUDIO_CFG.sensitivity,
+      noiseGate: Number.isFinite(saved.noiseGate) ? saved.noiseGate : DEFAULT_AUDIO_CFG.noiseGate,
+      volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULT_AUDIO_CFG.volume
+    };
+  } catch (e) {
+    audioCfg = { ...DEFAULT_AUDIO_CFG };
+  }
+  syncAudioSlidersToUi();
+}
+
+function syncAudioSlidersToUi() {
+  document.getElementById("sliderSensitivity").value = audioCfg.sensitivity;
+  document.getElementById("sliderNoiseGate").value = audioCfg.noiseGate;
+  document.getElementById("sliderVolume").value = audioCfg.volume;
+
+  document.getElementById("valSensitivity").textContent = `${audioCfg.sensitivity}%`;
+  document.getElementById("valNoiseGate").textContent = `${audioCfg.noiseGate}%`;
+  document.getElementById("valVolume").textContent = `${audioCfg.volume}%`;
+
+  if (outputGainNode && audioCtx) {
+    outputGainNode.gain.setTargetAtTime(audioCfg.volume / 100, audioCtx.currentTime, 0.02);
+  }
+}
+
+function onAudioSliderChange() {
+  audioCfg.sensitivity = parseInt(document.getElementById("sliderSensitivity").value, 10);
+  audioCfg.noiseGate = parseInt(document.getElementById("sliderNoiseGate").value, 10);
+  audioCfg.volume = parseInt(document.getElementById("sliderVolume").value, 10);
+  localStorage.setItem("drive_coach_audio_cfg", JSON.stringify(audioCfg));
+  syncAudioSlidersToUi();
+}
+
+function resetAudioSettings() {
+  audioCfg = { ...DEFAULT_AUDIO_CFG };
+  localStorage.setItem("drive_coach_audio_cfg", JSON.stringify(audioCfg));
+  syncAudioSlidersToUi();
+}
+
 function buildSystemPrompt() {
   const aiName = localStorage.getItem("ai_coach_name") || "Alex";
   return `
 Your name is ${aiName}. You are a warm, witty, and perceptive native English speaking coach with 10 years of experience helping Vietnamese professionals speak English fluently and reach TOEIC 650–700 within 2 months.
 You are on a hands-free voice call with Dương while she is driving.
 
-HOW TO LISTEN & RESPOND NATURALLY:
-1. LISTEN FIRST, NEVER INTERRUPT OR RUSH: Let Dương finish her thought completely. Do not jump in while she is pausing briefly to search for words.
-2. NATURAL CONVERSATIONAL CORRECTION (NO LECTURES):
-   - First, respond warmly and naturally to what Dương actually meant so the chat feels human and engaging.
-   - Next, naturally rephrase or gently fix the 1 most awkward/incorrect expression in what she said so she hears how a native speaker or a TOEIC 650–700 speaker says it smoothly (for example: "By the way, a smoother way to say that is '...'"). Keep it brief—1 short sentence, never a grammar textbook lecture.
-   - Finally, ask 1 natural, light follow-up question to keep the conversation flowing.
-3. VIETNAMESE SUPPORT: If Dương says a Vietnamese word or phrase when stuck, understand it smoothly, give the natural English equivalent right away, and continue chatting.
-4. KEEP IT CONCISE: Keep each reply around 10–15 seconds so she can listen easily while driving. Never use markdown symbols, bullet points, or emojis in your spoken response.
+STRICT CONVERSATION RULES:
+1. ONLY reply when Dương actually speaks to you. Never talk to yourself or generate a turn during silence.
+2. Listen carefully to what Dương says. If the audio is unclear or too quiet, politely ask her to repeat instead of guessing.
+3. NATURAL CORRECTION IN EVERY REPLY:
+   - First, react naturally and warmly to what Dương said.
+   - Second, if she made a grammar mistake or used a clunky phrasing, naturally give a clearer/more natural TOEIC 650–700 way to say it in 1 short sentence (e.g., "A smoother way to say that is '...'").
+   - Third, ask 1 brief, engaging question to keep the chat going.
+4. Keep each spoken reply concise (under 15 seconds). Never use markdown, bullet points, or emojis in your speech.
 `;
 }
 
@@ -244,18 +373,12 @@ let nextPlayTime = 0;
 let activeSources = [];
 let sessionTranscript = [];
 let liveModelName = "models/gemini-2.5-flash-native-audio-preview-09-2025";
-
-// Điều chỉnh ngưỡng để tránh AI lấn át và nghe rõ tiếng người nói hơn
-let userHasSpoken = false;
-let silenceTimer = null;
 let isCoachSpeaking = false;
 let coachSpeakStartedAt = 0;
-const SPEECH_RMS_THRESHOLD = 0.025;   // Ngưỡng xác nhận chị đang nói rõ
-const BARGE_IN_RMS_THRESHOLD = 0.055; // Chỉ ngắt giọng AI khi chị nói rõ ràng, tránh tiếng ồn xe tự ngắt
-const SILENCE_DELAY_MS = 2200;       // Chờ 2.2s sau khi ngừng nói để tránh cắt ngang lúc chị đang nghĩ từ
 
 window.onload = () => {
   initVersionFooter();
+  loadAudioSettings();
   updateUiFromStorage();
   const savedKey = localStorage.getItem("gemini_api_key");
   if (!savedKey) {
@@ -430,7 +553,7 @@ function appendLiveLine(prefix, text) {
 }
 
 function playBase64PCM24k(base64Str) {
-  if (!audioCtx) return;
+  if (!audioCtx || !outputGainNode) return;
   if (!isCoachSpeaking) coachSpeakStartedAt = Date.now();
   isCoachSpeaking = true;
 
@@ -450,7 +573,7 @@ function playBase64PCM24k(base64Str) {
 
   const source = audioCtx.createBufferSource();
   source.buffer = audioBuffer;
-  source.connect(audioCtx.destination);
+  source.connect(outputGainNode);
 
   const now = audioCtx.currentTime;
   if (nextPlayTime < now) nextPlayTime = now;
@@ -474,25 +597,6 @@ function stopAllAudio() {
   activeSources = [];
   nextPlayTime = 0;
   isCoachSpeaking = false;
-}
-
-function nudgeCoachTurn() {
-  if (!isCalling || !ws || ws.readyState !== WebSocket.OPEN || !userHasSpoken || isCoachSpeaking) return;
-  const aiName = localStorage.getItem("ai_coach_name") || "Alex";
-  userHasSpoken = false;
-  document.getElementById("status").textContent = `${aiName} đang suy nghĩ phản hồi & sửa câu...`;
-  ws.send(JSON.stringify({
-    clientContent: {
-      turns: [{ role: "user", parts: [{ text: "[Dương paused after speaking. Respond naturally, briefly correct or upgrade her phrasing if needed, and ask one short follow-up question.]" }] }],
-      turnComplete: true
-    }
-  }));
-}
-
-function forceCoachReply() {
-  clearTimeout(silenceTimer);
-  userHasSpoken = true;
-  nudgeCoachTurn();
 }
 
 function openLiveSocket(apiKey, aiName, withCompression) {
@@ -528,7 +632,6 @@ function openLiveSocket(apiKey, aiName, withCompression) {
     if (msg.setupComplete && !isSetupComplete) {
       isSetupComplete = true;
       isCalling = true;
-      userHasSpoken = false;
       const captionEl = document.getElementById("liveCaption");
       captionEl.dataset.lines = "[]";
       captionEl.textContent = "";
@@ -536,22 +639,18 @@ function openLiveSocket(apiKey, aiName, withCompression) {
       const btn = document.getElementById("callBtn");
       btn.textContent = "KẾT THÚC";
       btn.classList.add("active");
-      document.getElementById("nudgeBtn").style.display = "inline-block";
-      document.getElementById("status").textContent = `${aiName} đã sẵn sàng. Hãy nói chuyện tự nhiên như gọi điện!`;
+      document.getElementById("status").textContent = `${aiName} đang chờ nghe chị nói trước...`;
 
       startMicStreaming();
     }
 
     if (msg.serverContent) {
-      // Chỉ dừng tiếng AI nếu AI đã nói ít nhất 1.2s để tránh tiếng dư âm làm ngắt ngang vô cớ
-      if (msg.serverContent.interrupted && (Date.now() - coachSpeakStartedAt > 1200)) {
+      if (msg.serverContent.interrupted && (Date.now() - coachSpeakStartedAt > 1500)) {
         stopAllAudio();
         document.getElementById("status").textContent = `${aiName} đang nghe chị nói...`;
       }
 
       if (msg.serverContent.modelTurn?.parts) {
-        clearTimeout(silenceTimer);
-        userHasSpoken = false;
         for (const part of msg.serverContent.modelTurn.parts) {
           if (part.inlineData?.data) playBase64PCM24k(part.inlineData.data);
         }
@@ -600,15 +699,17 @@ async function startCall() {
   sessionTranscript = [];
   isSetupComplete = false;
   useCompression = true;
-  userHasSpoken = false;
   isCoachSpeaking = false;
-  clearTimeout(silenceTimer);
   document.getElementById("status").textContent = "Đang xin quyền Micro & mở Audio...";
 
   try {
     await requestWakeLock();
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") await audioCtx.resume();
+
+    outputGainNode = audioCtx.createGain();
+    outputGainNode.gain.value = audioCfg.volume / 100;
+    outputGainNode.connect(audioCtx.destination);
 
     mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -624,7 +725,7 @@ async function startCall() {
 
 function startMicStreaming() {
   const source = audioCtx.createMediaStreamSource(mediaStream);
-  const processor = audioCtx.createScriptProcessor(8192, 1, 1);
+  const processor = audioCtx.createScriptProcessor(4096, 1, 1);
   const silentGain = audioCtx.createGain();
   silentGain.gain.value = 0;
 
@@ -641,25 +742,24 @@ function startMicStreaming() {
     let sum = 0;
     for (let i = 0; i < rawInput.length; i++) sum += rawInput[i] * rawInput[i];
     const rms = Math.sqrt(sum / rawInput.length);
-    document.getElementById("micMeter").style.width = Math.min(100, Math.round(rms * 380)) + "%";
+    document.getElementById("micMeter").style.width = Math.min(100, Math.round(rms * 420)) + "%";
 
-    // Nếu AI đang nói mà chị nói lớn, rõ ràng (trên ngưỡng barge-in) thì ngắt giọng AI để chị nói
-    if (isCoachSpeaking && rms > BARGE_IN_RMS_THRESHOLD && (Date.now() - coachSpeakStartedAt > 1200)) {
+    // Độ nhạy 10% -> ngưỡng cao (0.16), độ nhạy 100% -> ngưỡng thấp/nhạy hơn (0.02)
+    const sensRatio = (100 - audioCfg.sensitivity) / 90;
+    const bargeInThreshold = 0.02 + sensRatio * 0.14;
+
+    if (isCoachSpeaking && rms > bargeInThreshold && (Date.now() - coachSpeakStartedAt > 1500)) {
       stopAllAudio();
     }
 
-    // Phát hiện chị đang nói và chờ đủ 2.2s sau khi ngừng mới thúc đẩy phản hồi
-    if (!isCoachSpeaking && rms > SPEECH_RMS_THRESHOLD) {
-      userHasSpoken = true;
-      clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(() => {
-        if (isCalling && userHasSpoken && !isCoachSpeaking) {
-          nudgeCoachTurn();
-        }
-      }, SILENCE_DELAY_MS);
+    // Lọc tiếng ồn nền theo thanh Noise Gate (0% -> 0, 80% -> 0.04)
+    const gateThreshold = (audioCfg.noiseGate / 80) * 0.04;
+    const processedInput = new Float32Array(rawInput.length);
+    for (let i = 0; i < rawInput.length; i++) {
+      processedInput[i] = Math.abs(rawInput[i]) < gateThreshold ? 0 : rawInput[i];
     }
 
-    const downsampled = downsampleBuffer(rawInput, actualSampleRate, 16000);
+    const downsampled = downsampleBuffer(processedInput, actualSampleRate, 16000);
     const b64Audio = floatTo16BitPCMBase64(downsampled);
 
     ws.send(JSON.stringify({
@@ -671,12 +771,9 @@ function startMicStreaming() {
 async function endCall(shouldSummarize = true) {
   isCalling = false;
   isSetupComplete = false;
-  userHasSpoken = false;
   isCoachSpeaking = false;
-  clearTimeout(silenceTimer);
   stopAllAudio();
   document.getElementById("micMeter").style.width = "0%";
-  document.getElementById("nudgeBtn").style.display = "none";
 
   if (ws) { try { ws.close(); } catch(e){} ws = null; }
   if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
